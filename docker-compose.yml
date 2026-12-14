@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: qlpt_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-qlpt_admin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-qlpt_secret_123}
+      POSTGRES_DB: ${POSTGRES_DB:-quanlyphongtro}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-qlpt_admin} -d ${POSTGRES_DB:-quanlyphongtro}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  postgres_data:
