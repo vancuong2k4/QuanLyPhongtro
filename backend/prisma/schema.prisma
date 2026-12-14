@@ -1,0 +1,323 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  ADMIN
+  STAFF
+  TENANT
+}
+
+enum RoomStatus {
+  AVAILABLE
+  OCCUPIED
+  RESERVED
+  MAINTENANCE
+}
+
+enum ContractStatus {
+  ACTIVE
+  EXPIRED
+  TERMINATED
+}
+
+enum ServiceCalcType {
+  METER
+  FIXED_ROOM
+  PER_PERSON
+}
+
+enum InvoiceStatus {
+  DRAFT
+  UNPAID
+  PARTIAL
+  PAID
+  OVERDUE
+}
+
+enum PaymentMethod {
+  CASH
+  BANK_TRANSFER
+}
+
+enum TicketPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum TicketStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+}
+
+model User {
+  id           String   @id @default(cuid())
+  phone        String   @unique
+  email        String?  @unique
+  fullName     String   @map("full_name")
+  passwordHash String   @map("password_hash")
+  role         UserRole @default(TENANT)
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  tenantProfile Tenant?
+
+  @@map("users")
+}
+
+model Property {
+  id              String   @id @default(cuid())
+  name            String
+  code            String   @unique
+  address         String
+  totalFloors     Int      @default(1) @map("total_floors")
+  billingDay      Int      @default(1) @map("billing_day")
+  dueDays         Int      @default(5) @map("due_days")
+  bankBin         String?  @map("bank_bin")
+  bankAccountNo   String?  @map("bank_account_no")
+  bankAccountName String?  @map("bank_account_name")
+  notes           String?
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  rooms          Room[]
+  serviceConfigs ServiceConfig[]
+  expenses       Expense[]
+
+  @@map("properties")
+}
+
+model Room {
+  id           String     @id @default(cuid())
+  propertyId   String     @map("property_id")
+  code         String
+  floor        Int        @default(1)
+  areaSqm      Float?     @map("area_sqm")
+  baseRent     Int        @map("base_rent")
+  maxOccupants Int        @default(2) @map("max_occupants")
+  status       RoomStatus @default(AVAILABLE)
+  description  String?
+  createdAt    DateTime   @default(now()) @map("created_at")
+  updatedAt    DateTime   @updatedAt @map("updated_at")
+
+  property      Property            @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  assets        RoomAsset[]
+  contracts     Contract[]
+  meterReadings MeterReading[]
+  tickets       MaintenanceTicket[]
+
+  @@unique([propertyId, code])
+  @@index([propertyId, status])
+  @@map("rooms")
+}
+
+model RoomAsset {
+  id        String   @id @default(cuid())
+  roomId    String   @map("room_id")
+  name      String
+  quantity  Int      @default(1)
+  condition String   @default("Tốt")
+  notes     String?
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  room Room @relation(fields: [roomId], references: [id], onDelete: Cascade)
+
+  @@map("room_assets")
+}
+
+model Tenant {
+  id                  String   @id @default(cuid())
+  userId              String?  @unique @map("user_id")
+  fullName            String   @map("full_name")
+  phone               String   @unique
+  idCardNumber        String?  @unique @map("id_card_number")
+  idCardFrontUrl      String?  @map("id_card_front_url")
+  idCardBackUrl       String?  @map("id_card_back_url")
+  hometown            String?
+  licensePlate        String?  @map("license_plate")
+  tempResidenceStatus Boolean  @default(false) @map("temp_residence_status")
+  notes               String?
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  user          User?               @relation(fields: [userId], references: [id], onDelete: SetNull)
+  contracts     ContractTenant[]
+  tickets       MaintenanceTicket[]
+
+  @@map("tenants")
+}
+
+model Contract {
+  id            String         @id @default(cuid())
+  roomId        String         @map("room_id")
+  contractCode  String         @unique @map("contract_code")
+  startDate     DateTime       @map("start_date")
+  endDate       DateTime?      @map("end_date")
+  rentPrice     Int            @map("rent_price")
+  depositAmount Int            @default(0) @map("deposit_amount")
+  paymentCycle  Int            @default(1) @map("payment_cycle")
+  status        ContractStatus @default(ACTIVE)
+  notes         String?
+  terminatedAt  DateTime?      @map("terminated_at")
+  createdAt     DateTime       @default(now()) @map("created_at")
+  updatedAt     DateTime       @updatedAt @map("updated_at")
+
+  room     Room             @relation(fields: [roomId], references: [id], onDelete: Restrict)
+  tenants  ContractTenant[]
+  invoices Invoice[]
+
+  @@index([roomId, status])
+  @@map("contracts")
+}
+
+model ContractTenant {
+  id               String   @id @default(cuid())
+  contractId       String   @map("contract_id")
+  tenantId         String   @map("tenant_id")
+  isRepresentative Boolean  @default(false) @map("is_representative")
+  joinedAt         DateTime @default(now()) @map("joined_at")
+
+  contract Contract @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  tenant   Tenant   @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@unique([contractId, tenantId])
+  @@map("contract_tenants")
+}
+
+model ServiceConfig {
+  id         String          @id @default(cuid())
+  propertyId String          @map("property_id")
+  code       String
+  name       String
+  unit       String
+  calcType   ServiceCalcType @map("calc_type")
+  unitPrice  Int             @map("unit_price")
+  isActive   Boolean         @default(true) @map("is_active")
+  createdAt  DateTime        @default(now()) @map("created_at")
+  updatedAt  DateTime        @updatedAt @map("updated_at")
+
+  property      Property       @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  meterReadings MeterReading[]
+
+  @@unique([propertyId, code])
+  @@map("service_configs")
+}
+
+model MeterReading {
+  id            String   @id @default(cuid())
+  roomId        String   @map("room_id")
+  serviceId     String   @map("service_id")
+  billingMonth  String   @map("billing_month") // Format: YYYY-MM
+  oldIndex      Float    @map("old_index")
+  newIndex      Float    @map("new_index")
+  isMeterReset  Boolean  @default(false) @map("is_meter_reset")
+  proofImageUrl String?  @map("proof_image_url")
+  recordedBy    String?  @map("recorded_by")
+  recordedAt    DateTime @default(now()) @map("recorded_at")
+
+  room    Room          @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  service ServiceConfig @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+
+  @@unique([roomId, serviceId, billingMonth])
+  @@index([billingMonth])
+  @@map("meter_readings")
+}
+
+model Invoice {
+  id            String        @id @default(cuid())
+  contractId    String        @map("contract_id")
+  invoiceCode   String        @unique @map("invoice_code")
+  billingMonth  String        @map("billing_month") // Format: YYYY-MM
+  totalAmount   Int           @map("total_amount")
+  paidAmount    Int           @default(0) @map("paid_amount")
+  dueDate       DateTime      @map("due_date")
+  status        InvoiceStatus @default(DRAFT)
+  transferNote  String?       @map("transfer_note")
+  publishedAt   DateTime?     @map("published_at")
+  createdAt     DateTime      @default(now()) @map("created_at")
+  updatedAt     DateTime      @updatedAt @map("updated_at")
+
+  contract Contract      @relation(fields: [contractId], references: [id], onDelete: Restrict)
+  items    InvoiceItem[]
+  payments Payment[]
+
+  @@unique([contractId, billingMonth])
+  @@index([billingMonth, status])
+  @@map("invoices")
+}
+
+model InvoiceItem {
+  id          String @id @default(cuid())
+  invoiceId   String @map("invoice_id")
+  itemName    String @map("item_name")
+  quantity    Float  @default(1)
+  unitPrice   Int    @map("unit_price")
+  totalPrice  Int    @map("total_price")
+  description String?
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@map("invoice_items")
+}
+
+model Payment {
+  id         String        @id @default(cuid())
+  invoiceId  String        @map("invoice_id")
+  amount     Int
+  method     PaymentMethod @default(BANK_TRANSFER)
+  paidAt     DateTime      @default(now()) @map("paid_at")
+  recordedBy String?       @map("recorded_by")
+  note       String?
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@map("payments")
+}
+
+model MaintenanceTicket {
+  id          String         @id @default(cuid())
+  roomId      String         @map("room_id")
+  tenantId    String?        @map("tenant_id")
+  title       String
+  description String
+  imageUrls   String[]       @default([]) @map("image_urls")
+  priority    TicketPriority @default(MEDIUM)
+  status      TicketStatus   @default(OPEN)
+  repairCost  Int            @default(0) @map("repair_cost")
+  resolvedAt  DateTime?      @map("resolved_at")
+  createdAt   DateTime       @default(now()) @map("created_at")
+  updatedAt   DateTime       @updatedAt @map("updated_at")
+
+  room   Room    @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  tenant Tenant? @relation(fields: [tenantId], references: [id], onDelete: SetNull)
+
+  @@index([roomId, status])
+  @@map("maintenance_tickets")
+}
+
+model Expense {
+  id          String   @id @default(cuid())
+  propertyId  String   @map("property_id")
+  category    String
+  title       String
+  amount      Int
+  expenseDate DateTime @map("expense_date")
+  note        String?
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  property Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  @@index([propertyId, expenseDate])
+  @@map("expenses")
+}
