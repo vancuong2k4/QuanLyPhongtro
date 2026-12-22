@@ -27,9 +27,7 @@ Hệ thống được xây dựng theo kiến trúc tách rời Backend API và 
 - [x] **Dashboard & Cổng Người thuê:** Theo dõi tỷ lệ lấp đầy, công nợ chờ thu theo khu trọ; người thuê xem hợp đồng hiện tại, thành viên cùng phòng, hóa đơn, lịch sử các kỳ trước và mã VietQR.
 - [x] **Chốt Điện Nước & Hóa Đơn VietQR:** Bảng nhập nhanh chỉ số điện/nước hàng tháng cho toàn bộ phòng (tự lấy số cũ từ kỳ trước, hỗ trợ cờ thay đồng hồ, cảnh báo tăng đột biến), sinh hóa đơn nháp hàng loạt, rà soát phát hành và ghi nhận thu tiền mặt/chuyển khoản (hỗ trợ trả một phần hoặc đủ).
 - [x] **Sự Cố Bảo Trì & Sổ Thu Chi Lãi/Lỗ:** Người thuê gửi phiếu báo hỏng trực tiếp trên Cổng Người Thuê; chủ trọ cập nhật tiến độ xử lý, chi phí sửa chữa, ghi nhận chi phí vận hành khu trọ (điện/nước tổng, internet, vệ sinh...) và xem báo cáo lợi nhuận ròng theo tháng.
-
-### Đang triển khai tiếp
-- [ ] **Module 5:** Đổi mật khẩu người dùng, upload ảnh minh chứng đồng hồ/sự cố và bộ kiểm thử E2E.
+- [x] **Hoàn Thiện Vận Hành & Production:** Đổi mật khẩu tài khoản (`PATCH /auth/change-password`), tải ảnh minh chứng đồng hồ điện nước và ảnh sự cố (`POST /uploads/image`, giới hạn 5MB, kiểm tra MIME & chống path traversal), bộ kiểm thử E2E HTTP và cấu hình Docker đa giai đoạn (`docker-compose.prod.yml`).
 
 ---
 
@@ -37,14 +35,18 @@ Hệ thống được xây dựng theo kiến trúc tách rời Backend API và 
 
 ```text
 QuanLyPhongtro/
-├── docker-compose.yml               # PostgreSQL 16 container
+├── docker-compose.yml               # PostgreSQL 16 cho môi trường dev
+├── docker-compose.prod.yml          # Full-stack Docker Compose cho production
 ├── README.md
 ├── backend/                         # NestJS API + Prisma
+│   ├── Dockerfile
 │   ├── prisma/
 │   │   ├── schema.prisma            # Thiết kế 14 bảng PostgreSQL
 │   │   └── seed.ts                  # Dữ liệu mẫu phục vụ phát triển local
+│   ├── test/
+│   │   └── app.e2e-spec.ts          # Kiểm thử E2E HTTP, ValidationPipe & RolesGuard
 │   └── src/
-│       ├── auth/                    # Đăng nhập JWT, JwtStrategy, AuthGuard
+│       ├── auth/                    # Đăng nhập JWT, đổi mật khẩu, AuthGuard
 │       ├── common/                  # Decorators & RolesGuard
 │       ├── prisma/                  # PrismaService kết nối toàn cục
 │       ├── properties/              # CRUD khu trọ & cấu hình dịch vụ
@@ -53,11 +55,15 @@ QuanLyPhongtro/
 │       ├── contracts/               # Hợp đồng thuê, người ở ghép, thanh lý
 │       ├── billing/                 # Chốt điện nước, sinh hóa đơn nháp, thu tiền & VietQR
 │       ├── tickets/                 # Phiếu báo sự cố bảo trì & chi phí sửa chữa
-│       └── expenses/                # Sổ chi phí vận hành & báo cáo lãi ròng tháng
+│       ├── expenses/                # Sổ chi phí vận hành & báo cáo lãi ròng tháng
+│       └── uploads/                 # Tải và phục vụ ảnh đồng hồ / sự cố
 └── frontend/                        # Next.js App Router (Sky Blue & White)
+    ├── Dockerfile
     └── src/
-        ├── lib/api.ts               # Fetch wrapper, xử lý 401 & định dạng tiền/ngày
-        ├── components/admin/        # AdminContext đồng bộ bộ lọc khu trọ
+        ├── lib/api.ts               # Fetch wrapper, upload ảnh, xử lý 401 & formatters
+        ├── components/
+        │   ├── ChangePasswordModal.tsx
+        │   └── admin/               # AdminContext đồng bộ bộ lọc khu trọ
         └── app/
             ├── page.tsx             # Trang giới thiệu & chọn cổng truy cập
             ├── login/page.tsx       # Trang đăng nhập
@@ -111,16 +117,22 @@ npm run dev
 
 *(Tài khoản thử nghiệm trong môi trường dev được khởi tạo bởi script `backend/prisma/seed.ts`; hãy đổi toàn bộ mật khẩu mặc định và `JWT_SECRET` trước khi đưa lên môi trường thật.)*
 
+### Chạy trọn bộ bằng Docker (Production)
+```bash
+JWT_SECRET="chuoi-bi-mat-dai-ngau-nhien" POSTGRES_PASSWORD="mat-khau-db-manh" docker compose -f docker-compose.prod.yml up -d --build
+```
+
 ---
 
 ## Kiểm thử & Chất lượng mã nguồn
 
 ```bash
-# Kiểm tra Backend (schema, build, unit test)
+# Kiểm tra Backend (schema, build, unit test, e2e test)
 cd backend
 npx prisma validate
 npm run build
 npm test
+npm run test:e2e
 
 # Kiểm tra Frontend (lint, production build)
 cd frontend
