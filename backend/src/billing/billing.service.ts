@@ -1,4 +1,8 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import {
   ContractStatus,
   InvoiceStatus,
@@ -6,6 +10,8 @@ import {
 } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { BulkMeterReadingsDto } from './dto/bulk-meter-readings.dto.js';
+import { GenerateInvoicesDto } from './dto/generate-invoices.dto.js';
+import { RecordPaymentDto } from './dto/record-payment.dto.js';
 
 function getPreviousMonth(billingMonth: string): string {
   const [yearStr, monthStr] = billingMonth.split('-');
@@ -26,6 +32,32 @@ export function computeMeterUsage(
     return Math.max(0, newIndex);
   }
   return Math.max(0, newIndex - oldIndex);
+}
+
+function buildVietQrUrl(params: {
+  bankBin?: string | null;
+  bankAccountNo?: string | null;
+  bankAccountName?: string | null;
+  remainingAmount: number;
+  transferNote: string;
+}): string | null {
+  if (!params.bankBin || !params.bankAccountNo || params.remainingAmount <= 0) {
+    return null;
+  }
+  return `https://img.vietqr.io/image/${params.bankBin}-${params.bankAccountNo}-compact2.png?amount=${params.remainingAmount}&addInfo=${encodeURIComponent(params.transferNote)}&accountName=${encodeURIComponent(params.bankAccountName ?? '')}`;
+}
+
+function computeDefaultDueDate(
+  billingMonth: string,
+  billingDay: number,
+  dueDays: number,
+): Date {
+  const [yearStr, monthStr] = billingMonth.split('-');
+  const year = Number(yearStr);
+  const monthIndex = Number(monthStr) - 1;
+  const baseDate = new Date(Date.UTC(year, monthIndex, billingDay));
+  baseDate.setUTCDate(baseDate.getUTCDate() + dueDays);
+  return baseDate;
 }
 
 @Injectable()
@@ -212,6 +244,286 @@ export class BillingService {
     };
   }
 
+  async listInvoices(
+    propertyId?: string,
+    billingMonth?: string,
+    status?: InvoiceStatus,
+  ) {
+    const invoices = await this.prisma.invoice.findMany({
+      where: {
+        ...(billingMonth ? { billingMonth } : {}),
+        ...(status ? { status } : {}),
+        ...(propertyId ? { contract: { room: { propertyId } } } : {}),
+      },
+      include: {
+        items: true,
+        payments: { orderBy: { paidAt: 'desc' } },
+        contract: {
+          include: {
+            room: { include: { property: true } },
+            tenants: {
+              include: {
+                tenant: { select: { id: true, fullName: true, phone: true } },
+              },
+              orderBy: { isRepresentative: 'desc' },
+            },
+          },
+        },
+      },
+      orderBy: [{ billingMonth: 'desc' }, { createdAt: 'desc' }],
+    });
+
+    return invoices.map((inv) => {
+      const prop = inv.contract.room.property;
+      const remainingAmount = Math.max(0, inv.totalAmount - inv.paidAmount);
+      return {
+        ...inv,
+        remainingAmount,
+        vietQrUrl: buildVietQrUrl({
+          bankBin: prop.bankBin,
+          bankAccountNo: prop.bankAccountNo,
+          bankAccountName: prop.bankAccountName,
+          remainingAmount,
+          transferNote: inv.transferNote ?? inv.invoiceCode,
+        }),
+      };
+    });
+  }
+
+  async generateDraftInvoices(dto: GenerateInvoicesDto) {
+    const contracts = await this.prisma.contract.findMany({
+      where: {
+        status: ContractStatus.ACTIVE,
+        ...(dto.propertyId ? { room: { propertyId: dto.propertyId } } : {}),
+      },
+      include: {
+        tenants: true,
+        room: {
+          include: {
+            property: {
+              include: {
+                serviceConfigs: {
+                  where: { isActive: true },
+                  orderBy: { code: 'asc' },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+
+    if (contracts.length === 0) {
+      return { createdCount: 0, skippedCount: 0, invoices: [] };
+    }
+
+    const contractIds = contracts.map((c) => c.id);
+    const roomIds = Array.from(new Set(contracts.map((c) => c.roomId)));
+
+    const [existingInvoices, meterReadings] = await Promise.all([
+      this.prisma.invoice.findMany({
+        where: {
+          billingMonth: dto.billingMonth,
+          contractId: { in: contractIds },
+        },
+        select: { contractId: true },
+      }),
+      this.prisma.meterReading.findMany({
+        where: {
+          billingMonth: dto.billingMonth,
+          roomId: { in: roomIds },
+        },
+      }),
+    ]);
+
+    const existingContractSet = new Set(
+      existingInvoices.map((inv) => inv.contractId),
+    );
+    const monthCompact = dto.billingMonth.replace('-', '');
+    const monthShort = `T${Number(dto.billingMonth.split('-')[1])}`;
+
+    const pendingToCreate = contracts.filter(
+      (c) => !existingContractSet.has(c.id),
+    );
+
+    const createdInvoices = await this.prisma.$transaction(
+      pendingToCreate.map((contract) => {
+        const room = contract.room;
+        const prop = room.property;
+        const items: Array<{
+          itemName: string;
+          quantity: number;
+          unitPrice: number;
+          totalPrice: number;
+          description?: string;
+        }> = [
+          {
+            itemName: `Tiền phòng ${room.code}`,
+            quantity: 1,
+            unitPrice: contract.rentPrice,
+            totalPrice: contract.rentPrice,
+            description: `Kỳ ${dto.billingMonth}`,
+          },
+        ];
+
+        for (const svc of prop.serviceConfigs) {
+          if (svc.calcType === ServiceCalcType.METER) {
+            const reading = meterReadings.find(
+              (m) => m.roomId === room.id && m.serviceId === svc.id,
+            );
+            if (!reading) continue;
+            const usage = computeMeterUsage(
+              reading.oldIndex,
+              reading.newIndex,
+              reading.isMeterReset,
+            );
+            const totalPrice = Math.round(usage * svc.unitPrice);
+            items.push({
+              itemName: `${svc.name} (${usage} ${svc.unit})`,
+              quantity: usage,
+              unitPrice: svc.unitPrice,
+              totalPrice,
+              description: reading.isMeterReset
+                ? `Thay đồng hồ: 0 → ${reading.newIndex}`
+                : `${reading.oldIndex} → ${reading.newIndex} ${svc.unit}`,
+            });
+          } else if (svc.calcType === ServiceCalcType.FIXED_ROOM) {
+            items.push({
+              itemName: svc.name,
+              quantity: 1,
+              unitPrice: svc.unitPrice,
+              totalPrice: svc.unitPrice,
+              description: 'Cố định theo phòng',
+            });
+          } else if (svc.calcType === ServiceCalcType.PER_PERSON) {
+            const occupants = Math.max(1, contract.tenants.length);
+            items.push({
+              itemName: svc.name,
+              quantity: occupants,
+              unitPrice: svc.unitPrice,
+              totalPrice: occupants * svc.unitPrice,
+              description: `${occupants} người × ${svc.unitPrice.toLocaleString('vi-VN')}đ`,
+            });
+          }
+        }
+
+        const totalAmount = items.reduce((sum, i) => sum + i.totalPrice, 0);
+        const dueDate = dto.dueDate
+          ? new Date(dto.dueDate)
+          : computeDefaultDueDate(
+              dto.billingMonth,
+              prop.billingDay,
+              prop.dueDays,
+            );
+
+        return this.prisma.invoice.create({
+          data: {
+            contractId: contract.id,
+            invoiceCode: `INV-${monthCompact}-${prop.code}-${room.code}`,
+            billingMonth: dto.billingMonth,
+            totalAmount,
+            paidAmount: 0,
+            dueDate,
+            status: InvoiceStatus.DRAFT,
+            transferNote: `${room.code} ${monthShort}`,
+            items: { create: items },
+          },
+          include: { items: true },
+        });
+      }),
+    );
+
+    return {
+      createdCount: createdInvoices.length,
+      skippedCount: existingContractSet.size,
+      invoices: createdInvoices,
+    };
+  }
+
+  async publishInvoice(id: string) {
+    const invoice = await this.prisma.invoice.findUnique({ where: { id } });
+    if (!invoice) {
+      throw new NotFoundException('Không tìm thấy hóa đơn');
+    }
+    if (invoice.status !== InvoiceStatus.DRAFT) {
+      throw new BadRequestException('Chỉ có thể phát hành hóa đơn ở trạng thái Nháp');
+    }
+    return this.prisma.invoice.update({
+      where: { id },
+      data: {
+        status: InvoiceStatus.UNPAID,
+        publishedAt: new Date(),
+      },
+    });
+  }
+
+  async publishAllDrafts(propertyId?: string, billingMonth?: string) {
+    const result = await this.prisma.invoice.updateMany({
+      where: {
+        status: InvoiceStatus.DRAFT,
+        ...(billingMonth ? { billingMonth } : {}),
+        ...(propertyId ? { contract: { room: { propertyId } } } : {}),
+      },
+      data: {
+        status: InvoiceStatus.UNPAID,
+        publishedAt: new Date(),
+      },
+    });
+
+    return { publishedCount: result.count };
+  }
+
+  async recordPayment(
+    invoiceId: string,
+    userId: string,
+    dto: RecordPaymentDto,
+  ) {
+    const invoice = await this.prisma.invoice.findUnique({
+      where: { id: invoiceId },
+    });
+    if (!invoice) {
+      throw new NotFoundException('Không tìm thấy hóa đơn');
+    }
+    if (invoice.status === InvoiceStatus.DRAFT) {
+      throw new BadRequestException(
+        'Vui lòng phát hành hóa đơn trước khi ghi nhận thu tiền',
+      );
+    }
+    if (invoice.status === InvoiceStatus.PAID) {
+      throw new BadRequestException('Hóa đơn này đã được thanh toán đủ');
+    }
+
+    const newPaidAmount = invoice.paidAmount + dto.amount;
+    const nextStatus =
+      newPaidAmount >= invoice.totalAmount
+        ? InvoiceStatus.PAID
+        : InvoiceStatus.PARTIAL;
+
+    return this.prisma.$transaction(async (tx) => {
+      const payment = await tx.payment.create({
+        data: {
+          invoiceId,
+          amount: dto.amount,
+          method: dto.method,
+          paidAt: dto.paidAt ? new Date(dto.paidAt) : new Date(),
+          recordedBy: userId,
+          note: dto.note ?? null,
+        },
+      });
+
+      const updatedInvoice = await tx.invoice.update({
+        where: { id: invoiceId },
+        data: {
+          paidAmount: newPaidAmount,
+          status: nextStatus,
+        },
+        include: { items: true, payments: true },
+      });
+
+      return { payment, invoice: updatedInvoice };
+    });
+  }
+
   async getMyInvoices(userId: string) {
     const tenant = await this.prisma.tenant.findUnique({
       where: { userId },
@@ -243,15 +555,16 @@ export class BillingService {
     return invoices.map((inv) => {
       const prop = inv.contract.room.property;
       const remaining = Math.max(0, inv.totalAmount - inv.paidAmount);
-      const vietQrUrl =
-        prop.bankBin && prop.bankAccountNo && remaining > 0
-          ? `https://img.vietqr.io/image/${prop.bankBin}-${prop.bankAccountNo}-compact2.png?amount=${remaining}&addInfo=${encodeURIComponent(inv.transferNote ?? inv.invoiceCode)}&accountName=${encodeURIComponent(prop.bankAccountName ?? '')}`
-          : null;
-
       return {
         ...inv,
         remainingAmount: remaining,
-        vietQrUrl,
+        vietQrUrl: buildVietQrUrl({
+          bankBin: prop.bankBin,
+          bankAccountNo: prop.bankAccountNo,
+          bankAccountName: prop.bankAccountName,
+          remainingAmount: remaining,
+          transferNote: inv.transferNote ?? inv.invoiceCode,
+        }),
       };
     });
   }
