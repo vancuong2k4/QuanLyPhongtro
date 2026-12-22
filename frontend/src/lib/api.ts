@@ -7,6 +7,8 @@ export type ServiceCalcType = "METER" | "FIXED_ROOM" | "PER_PERSON";
 export type ContractStatus = "ACTIVE" | "EXPIRED" | "TERMINATED";
 export type InvoiceStatus = "DRAFT" | "UNPAID" | "PARTIAL" | "PAID" | "OVERDUE";
 export type PaymentMethod = "CASH" | "BANK_TRANSFER";
+export type TicketPriority = "LOW" | "MEDIUM" | "HIGH" | "URGENT";
+export type TicketStatus = "OPEN" | "IN_PROGRESS" | "RESOLVED" | "CLOSED";
 
 export interface AuthUserInfo {
   id: string;
@@ -227,6 +229,47 @@ export interface AdminInvoiceItem extends TenantInvoiceItem {
       tenant: { id: string; fullName: string; phone: string };
     }>;
   };
+}
+
+export interface MaintenanceTicketItem {
+  id: string;
+  roomId: string;
+  tenantId?: string | null;
+  title: string;
+  description: string;
+  imageUrls: string[];
+  priority: TicketPriority;
+  status: TicketStatus;
+  repairCost: number;
+  resolvedAt?: string | null;
+  createdAt: string;
+  room?: {
+    id: string;
+    code: string;
+    property?: { id: string; name: string; code: string };
+  };
+  tenant?: { id: string; fullName: string; phone: string } | null;
+}
+
+export interface ExpenseItem {
+  id: string;
+  propertyId: string;
+  category: string;
+  title: string;
+  amount: number;
+  expenseDate: string;
+  note?: string | null;
+  property?: { id: string; name: string; code: string };
+}
+
+export interface ProfitReport {
+  month: string;
+  billedAmount: number;
+  collectedRevenue: number;
+  operatingExpenses: number;
+  repairCosts: number;
+  netProfit: number;
+  byCategory: Array<{ category: string; amount: number }>;
 }
 
 export function getStoredUser(): AuthUserInfo | null {

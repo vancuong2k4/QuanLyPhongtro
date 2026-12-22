@@ -9,6 +9,7 @@ import {
   LayoutDashboard,
   LogOut,
   Receipt,
+  TrendingUp,
   Users,
   Wrench,
 } from "lucide-react";
@@ -19,8 +20,9 @@ const navItems = [
   { href: "/admin/rooms", label: "Khu trọ & Phòng", icon: Building2, ready: true },
   { href: "/admin/tenants", label: "Khách thuê & HĐ", icon: Users, ready: true },
   { href: "/admin/meters", label: "Chốt điện nước", icon: Gauge, ready: true },
-  { href: "/admin/invoices", label: "Hóa đơn & Thu chi", icon: Receipt, ready: true },
-  { href: "/admin/tickets", label: "Sự cố bảo trì", icon: Wrench, ready: false },
+  { href: "/admin/invoices", label: "Hóa đơn & Thu tiền", icon: Receipt, ready: true },
+  { href: "/admin/expenses", label: "Sổ thu chi & Lãi/Lỗ", icon: TrendingUp, ready: true },
+  { href: "/admin/tickets", label: "Sự cố bảo trì", icon: Wrench, ready: true },
 ];
 
 function AdminShell({ children }: { children: React.ReactNode }) {
@@ -192,6 +194,26 @@ function AdminShell({ children }: { children: React.ReactNode }) {
                 }`}
               >
                 Hóa đơn
+              </Link>
+              <Link
+                href="/admin/expenses"
+                className={`rounded-lg px-2.5 py-1 text-xs font-medium ${
+                  pathname.startsWith("/admin/expenses")
+                    ? "bg-sky-100 text-sky-700"
+                    : "text-slate-600"
+                }`}
+              >
+                Thu chi
+              </Link>
+              <Link
+                href="/admin/tickets"
+                className={`rounded-lg px-2.5 py-1 text-xs font-medium ${
+                  pathname.startsWith("/admin/tickets")
+                    ? "bg-sky-100 text-sky-700"
+                    : "text-slate-600"
+                }`}
+              >
+                Sự cố
               </Link>
             </div>
 
