@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -12,6 +12,7 @@ import {
   QrCode,
   Users,
   Wrench,
+  X,
   Zap,
 } from "lucide-react";
 import {
@@ -22,16 +23,49 @@ import {
   formatDateVi,
   formatVnd,
   getStoredUser,
+  type MaintenanceTicketItem,
   type TenantInvoiceItem,
+  type TicketPriority,
+  type TicketStatus,
 } from "@/lib/api";
+
+const TICKET_STATUS_LABEL: Record<
+  TicketStatus,
+  { label: string; cls: string }
+> = {
+  OPEN: { label: "Đã gửi", cls: "bg-rose-50 text-rose-700" },
+  IN_PROGRESS: { label: "Đang xử lý", cls: "bg-amber-50 text-amber-700" },
+  RESOLVED: { label: "Đã sửa xong", cls: "bg-emerald-50 text-emerald-700" },
+  CLOSED: { label: "Đã đóng", cls: "bg-slate-100 text-slate-600" },
+};
 
 export default function TenantPortalPage() {
   const router = useRouter();
   const [user, setUser] = useState<AuthUserInfo | null>(null);
   const [contract, setContract] = useState<ContractItem | null>(null);
   const [invoices, setInvoices] = useState<TenantInvoiceItem[]>([]);
+  const [tickets, setTickets] = useState<MaintenanceTicketItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  const [ticketModalOpen, setTicketModalOpen] = useState(false);
+  const [submittingTicket, setSubmittingTicket] = useState(false);
+  const [ticketForm, setTicketForm] = useState({
+    title: "",
+    description: "",
+    priority: "MEDIUM" as TicketPriority,
+  });
+
+  const refreshTickets = useCallback(async () => {
+    try {
+      const data = await apiFetch<MaintenanceTicketItem[]>(
+        "/tickets/my-tickets",
+      );
+      setTickets(data);
+    } catch {
+      // Keep existing state if background refresh fails
+    }
+  }, []);
 
   useEffect(() => {
     const onUnauthorized = () => router.replace("/login");
@@ -55,14 +89,16 @@ export default function TenantPortalPage() {
       }
 
       try {
-        const [myContract, myInvoices] = await Promise.all([
+        const [myContract, myInvoices, myTickets] = await Promise.all([
           apiFetch<ContractItem | null>("/contracts/my-contract"),
           apiFetch<TenantInvoiceItem[]>("/billing/my-invoices"),
+          apiFetch<MaintenanceTicketItem[]>("/tickets/my-tickets"),
         ]);
         if (!active) return;
         setUser(stored);
         setContract(myContract);
         setInvoices(myInvoices);
+        setTickets(myTickets);
         setError(null);
       } catch (err) {
         if (!active) return;
@@ -87,6 +123,32 @@ export default function TenantPortalPage() {
   function handleLogout() {
     clearSession();
     router.push("/login");
+  }
+
+  async function handleSubmitTicket(e: React.FormEvent) {
+    e.preventDefault();
+    setSubmittingTicket(true);
+    setError(null);
+    try {
+      await apiFetch("/tickets", {
+        method: "POST",
+        body: JSON.stringify({
+          roomId: contract?.room.id,
+          title: ticketForm.title.trim(),
+          description: ticketForm.description.trim(),
+          priority: ticketForm.priority,
+        }),
+      });
+      setTicketModalOpen(false);
+      setTicketForm({ title: "", description: "", priority: "MEDIUM" });
+      await refreshTickets();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Không gửi được báo cáo sự cố",
+      );
+    } finally {
+      setSubmittingTicket(false);
+    }
   }
 
   const latestInvoice = invoices[0] ?? null;
@@ -253,12 +315,17 @@ export default function TenantPortalPage() {
                   {contract ? formatVnd(contract.rentPrice) : "—"}
                 </p>
               </div>
-              <div className="rounded-2xl border border-sky-200 bg-sky-50 p-4 text-center shadow-sm">
+              <button
+                type="button"
+                disabled={user?.role !== "TENANT" || !contract}
+                onClick={() => setTicketModalOpen(true)}
+                className="rounded-2xl border border-sky-200 bg-sky-50 p-4 text-center shadow-sm transition hover:bg-sky-100 disabled:opacity-50"
+              >
                 <Wrench className="mx-auto h-5 w-5 text-sky-700" />
                 <p className="mt-2 text-xs font-semibold text-sky-800">
                   Báo sự cố
                 </p>
-              </div>
+              </button>
             </section>
 
             <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -295,6 +362,39 @@ export default function TenantPortalPage() {
                 </p>
               )}
             </section>
+
+            {tickets.length > 0 && (
+              <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                <h2 className="text-sm font-semibold text-slate-900">
+                  Phiếu báo sự cố đã gửi
+                </h2>
+                <div className="mt-3 divide-y divide-slate-100">
+                  {tickets.map((tk) => {
+                    const meta = TICKET_STATUS_LABEL[tk.status];
+                    return (
+                      <div
+                        key={tk.id}
+                        className="flex items-center justify-between gap-3 py-2.5 text-xs"
+                      >
+                        <div>
+                          <p className="font-semibold text-slate-800">
+                            {tk.title}
+                          </p>
+                          <p className="text-slate-500">
+                            {formatDateVi(tk.createdAt)} · {tk.description}
+                          </p>
+                        </div>
+                        <span
+                          className={`shrink-0 rounded-full px-2.5 py-0.5 font-semibold ${meta.cls}`}
+                        >
+                          {meta.label}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
 
             {invoices.length > 1 && (
               <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -339,6 +439,99 @@ export default function TenantPortalPage() {
           </>
         )}
       </main>
+
+      {ticketModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
+          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <h3 className="text-base font-bold text-slate-900">
+                Gửi báo cáo sự cố phòng {contract?.room.code}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setTicketModalOpen(false)}
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSubmitTicket} className="mt-4 space-y-3">
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">
+                  Vấn đề gặp phải *
+                </label>
+                <input
+                  required
+                  value={ticketForm.title}
+                  onChange={(e) =>
+                    setTicketForm({ ...ticketForm, title: e.target.value })
+                  }
+                  placeholder="VD: Vòi nước bị rỉ / Mất wifi..."
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-sky-500"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">
+                  Mức độ cần xử lý
+                </label>
+                <select
+                  value={ticketForm.priority}
+                  onChange={(e) =>
+                    setTicketForm({
+                      ...ticketForm,
+                      priority: e.target.value as TicketPriority,
+                    })
+                  }
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-sky-500"
+                >
+                  <option value="LOW">Không gấp</option>
+                  <option value="MEDIUM">Bình thường</option>
+                  <option value="HIGH">Cần sớm</option>
+                  <option value="URGENT">Khẩn cấp (mất điện/nước)</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">
+                  Mô tả chi tiết *
+                </label>
+                <textarea
+                  rows={3}
+                  required
+                  value={ticketForm.description}
+                  onChange={(e) =>
+                    setTicketForm({
+                      ...ticketForm,
+                      description: e.target.value,
+                    })
+                  }
+                  placeholder="Mô tả vị trí hỏng và khung giờ thuận tiện để thợ qua..."
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-sky-500"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setTicketModalOpen(false)}
+                  className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="submit"
+                  disabled={submittingTicket}
+                  className="rounded-xl bg-sky-600 px-5 py-2 text-xs font-semibold text-white hover:bg-sky-700 disabled:opacity-60"
+                >
+                  {submittingTicket ? "Đang gửi..." : "Gửi yêu cầu"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
