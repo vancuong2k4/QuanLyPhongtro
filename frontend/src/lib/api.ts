@@ -4,6 +4,8 @@ const API_BASE_URL =
 export type UserRole = "ADMIN" | "STAFF" | "TENANT";
 export type RoomStatus = "AVAILABLE" | "OCCUPIED" | "RESERVED" | "MAINTENANCE";
 export type ServiceCalcType = "METER" | "FIXED_ROOM" | "PER_PERSON";
+export type ContractStatus = "ACTIVE" | "EXPIRED" | "TERMINATED";
+export type InvoiceStatus = "DRAFT" | "UNPAID" | "PARTIAL" | "PAID" | "OVERDUE";
 
 export interface AuthUserInfo {
   id: string;
@@ -82,6 +84,98 @@ export interface BillingSummary {
   totalReceivable: number;
 }
 
+export interface TenantItem {
+  id: string;
+  userId?: string | null;
+  fullName: string;
+  phone: string;
+  idCardNumber?: string | null;
+  hometown?: string | null;
+  licensePlate?: string | null;
+  tempResidenceStatus: boolean;
+  notes?: string | null;
+  user?: { id: string; phone: string; isActive: boolean } | null;
+  contracts?: Array<{
+    isRepresentative: boolean;
+    contract: {
+      id: string;
+      contractCode: string;
+      status: ContractStatus;
+      room: {
+        id: string;
+        code: string;
+        property?: { id: string; name: string; code: string };
+      };
+    };
+  }>;
+}
+
+export interface ContractItem {
+  id: string;
+  roomId: string;
+  contractCode: string;
+  startDate: string;
+  endDate?: string | null;
+  rentPrice: number;
+  depositAmount: number;
+  paymentCycle: number;
+  status: ContractStatus;
+  notes?: string | null;
+  terminatedAt?: string | null;
+  room: {
+    id: string;
+    code: string;
+    floor: number;
+    maxOccupants: number;
+    property?: {
+      id: string;
+      name: string;
+      code: string;
+      address?: string;
+    };
+    assets?: RoomAssetItem[];
+  };
+  tenants: Array<{
+    id: string;
+    tenantId: string;
+    isRepresentative: boolean;
+    tenant: {
+      id: string;
+      fullName: string;
+      phone: string;
+      idCardNumber?: string | null;
+    };
+  }>;
+}
+
+export interface TenantInvoiceItem {
+  id: string;
+  invoiceCode: string;
+  billingMonth: string;
+  totalAmount: number;
+  paidAmount: number;
+  remainingAmount: number;
+  dueDate: string;
+  status: InvoiceStatus;
+  transferNote?: string | null;
+  vietQrUrl?: string | null;
+  items: Array<{
+    id: string;
+    itemName: string;
+    quantity: number;
+    unitPrice: number;
+    totalPrice: number;
+    description?: string | null;
+  }>;
+  contract: {
+    contractCode: string;
+    room: {
+      code: string;
+      property: { name: string; code: string };
+    };
+  };
+}
+
 export function getStoredUser(): AuthUserInfo | null {
   if (typeof window === "undefined") return null;
   const raw = localStorage.getItem("user_info");
@@ -143,4 +237,11 @@ export async function apiFetch<T>(
 
 export function formatVnd(amount: number): string {
   return new Intl.NumberFormat("vi-VN").format(amount) + " đ";
+}
+
+export function formatDateVi(value?: string | null): string {
+  if (!value) return "Không xác định";
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return value;
+  return d.toLocaleDateString("vi-VN");
 }

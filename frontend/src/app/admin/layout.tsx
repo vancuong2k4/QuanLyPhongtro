@@ -17,7 +17,7 @@ import { AdminProvider, useAdmin } from "@/components/admin/AdminContext";
 const navItems = [
   { href: "/admin", label: "Tổng quan", icon: LayoutDashboard, ready: true },
   { href: "/admin/rooms", label: "Khu trọ & Phòng", icon: Building2, ready: true },
-  { href: "/admin/tenants", label: "Khách thuê & HĐ", icon: Users, ready: false },
+  { href: "/admin/tenants", label: "Khách thuê & HĐ", icon: Users, ready: true },
   { href: "/admin/meters", label: "Chốt điện nước", icon: Gauge, ready: false },
   { href: "/admin/invoices", label: "Hóa đơn & Thu chi", icon: Receipt, ready: false },
   { href: "/admin/tickets", label: "Sự cố bảo trì", icon: Wrench, ready: false },
@@ -162,6 +162,16 @@ function AdminShell({ children }: { children: React.ReactNode }) {
                 }`}
               >
                 Phòng
+              </Link>
+              <Link
+                href="/admin/tenants"
+                className={`rounded-lg px-2.5 py-1 text-xs font-medium ${
+                  pathname.startsWith("/admin/tenants")
+                    ? "bg-sky-100 text-sky-700"
+                    : "text-slate-600"
+                }`}
+              >
+                Khách & HĐ
               </Link>
             </div>
 
