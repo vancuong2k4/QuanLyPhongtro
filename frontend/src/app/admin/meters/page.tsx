@@ -5,6 +5,7 @@ import Link from "next/link";
 import {
   AlertTriangle,
   ArrowRight,
+  Camera,
   CheckCircle2,
   Gauge,
   Save,
@@ -15,6 +16,8 @@ import {
   formatVnd,
   type MeterGridResponse,
   type MeterGridRow,
+  resolveApiAssetUrl,
+  uploadImage,
 } from "@/lib/api";
 
 function getCurrentMonthString(): string {
@@ -75,7 +78,12 @@ export default function AdminMetersPage() {
   function updateCell(
     roomId: string,
     serviceId: string,
-    patch: Partial<{ oldIndex: number; newIndex: number; isMeterReset: boolean }>,
+    patch: Partial<{
+      oldIndex: number;
+      newIndex: number;
+      isMeterReset: boolean;
+      proofImageUrl: string | null;
+    }>,
   ) {
     setSuccessMsg(null);
     setRows((prev) =>
@@ -122,6 +130,7 @@ export default function AdminMetersPage() {
           oldIndex: Number(cell.oldIndex),
           newIndex: Number(cell.newIndex),
           isMeterReset: cell.isMeterReset,
+          proofImageUrl: cell.proofImageUrl ?? undefined,
         })),
       );
 
@@ -141,6 +150,23 @@ export default function AdminMetersPage() {
       );
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleCellPhotoUpload(
+    roomId: string,
+    serviceId: string,
+    file?: File,
+  ) {
+    if (!file) return;
+    setError(null);
+    try {
+      const uploaded = await uploadImage(file);
+      updateCell(roomId, serviceId, { proofImageUrl: uploaded.url });
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Không tải được ảnh đồng hồ",
+      );
     }
   }
 
@@ -353,18 +379,49 @@ export default function AdminMetersPage() {
                                 Dùng: {usage} {cell.unit} (
                                 {formatVnd(Math.round(usage * cell.unitPrice))})
                               </span>
-                              <label className="inline-flex items-center gap-1 text-slate-500">
-                                <input
-                                  type="checkbox"
-                                  checked={cell.isMeterReset}
-                                  onChange={(e) =>
-                                    updateCell(row.roomId, cell.serviceId, {
-                                      isMeterReset: e.target.checked,
-                                    })
-                                  }
-                                />
-                                Thay ĐH
-                              </label>
+                              <div className="flex items-center gap-2">
+                                <label className="inline-flex cursor-pointer items-center gap-1 rounded border border-sky-200 bg-sky-50 px-1.5 py-0.5 text-[10px] font-medium text-sky-700 hover:bg-sky-100">
+                                  <Camera className="h-3 w-3" />
+                                  {cell.proofImageUrl ? "Đổi ảnh" : "Ảnh ĐH"}
+                                  <input
+                                    type="file"
+                                    accept="image/*"
+                                    className="hidden"
+                                    onChange={(e) =>
+                                      void handleCellPhotoUpload(
+                                        row.roomId,
+                                        cell.serviceId,
+                                        e.target.files?.[0],
+                                      )
+                                    }
+                                  />
+                                </label>
+                                {cell.proofImageUrl && (
+                                  <a
+                                    href={
+                                      resolveApiAssetUrl(cell.proofImageUrl) ??
+                                      "#"
+                                    }
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="text-[10px] font-semibold text-emerald-700 underline"
+                                  >
+                                    Xem
+                                  </a>
+                                )}
+                                <label className="inline-flex items-center gap-1 text-slate-500">
+                                  <input
+                                    type="checkbox"
+                                    checked={cell.isMeterReset}
+                                    onChange={(e) =>
+                                      updateCell(row.roomId, cell.serviceId, {
+                                        isMeterReset: e.target.checked,
+                                      })
+                                    }
+                                  />
+                                  Thay ĐH
+                                </label>
+                              </div>
                             </div>
 
                             {isInvalid && (

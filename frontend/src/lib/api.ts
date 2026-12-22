@@ -1,5 +1,14 @@
 const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000/api/v1";
+const API_ORIGIN = API_BASE_URL.replace(/\/api\/v1\/?$/, "");
+
+export function resolveApiAssetUrl(pathOrUrl?: string | null): string | null {
+  if (!pathOrUrl) return null;
+  if (pathOrUrl.startsWith("http://") || pathOrUrl.startsWith("https://")) {
+    return pathOrUrl;
+  }
+  return `${API_ORIGIN}${pathOrUrl.startsWith("/") ? "" : "/"}${pathOrUrl}`;
+}
 
 export type UserRole = "ADMIN" | "STAFF" | "TENANT";
 export type RoomStatus = "AVAILABLE" | "OCCUPIED" | "RESERVED" | "MAINTENANCE";
@@ -188,6 +197,7 @@ export interface MeterCellItem {
   oldIndex: number;
   newIndex: number;
   isMeterReset: boolean;
+  proofImageUrl?: string | null;
   recorded: boolean;
   prevUsage: number | null;
 }
@@ -340,4 +350,36 @@ export function formatDateVi(value?: string | null): string {
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return value;
   return d.toLocaleDateString("vi-VN");
+}
+
+export async function uploadImage(
+  file: File,
+): Promise<{ filename: string; url: string }> {
+  const token =
+    typeof window !== "undefined" ? localStorage.getItem("access_token") : null;
+  const formData = new FormData();
+  formData.append("file", file);
+
+  const res = await fetch(`${API_BASE_URL}/uploads/image`, {
+    method: "POST",
+    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+    body: formData,
+  });
+
+  if (res.status === 401 && typeof window !== "undefined") {
+    clearSession();
+    if (!window.location.pathname.startsWith("/login")) {
+      window.dispatchEvent(new CustomEvent("skystay:unauthorized"));
+    }
+    throw new Error("Phiên đăng nhập đã hết hạn");
+  }
+
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    const rawMsg = (body as { message?: string | string[] }).message;
+    const message = Array.isArray(rawMsg) ? rawMsg.join(", ") : rawMsg;
+    throw new Error(message ?? "Không thể tải ảnh lên");
+  }
+
+  return res.json() as Promise<{ filename: string; url: string }>;
 }

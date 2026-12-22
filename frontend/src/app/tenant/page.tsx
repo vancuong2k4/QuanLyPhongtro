@@ -6,8 +6,10 @@ import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
   Building2,
+  Camera,
   Droplets,
   FileText,
+  KeyRound,
   LogOut,
   QrCode,
   Users,
@@ -15,6 +17,7 @@ import {
   X,
   Zap,
 } from "lucide-react";
+import { ChangePasswordModal } from "@/components/ChangePasswordModal";
 import {
   apiFetch,
   type AuthUserInfo,
@@ -24,9 +27,11 @@ import {
   formatVnd,
   getStoredUser,
   type MaintenanceTicketItem,
+  resolveApiAssetUrl,
   type TenantInvoiceItem,
   type TicketPriority,
   type TicketStatus,
+  uploadImage,
 } from "@/lib/api";
 
 const TICKET_STATUS_LABEL: Record<
@@ -48,12 +53,15 @@ export default function TenantPortalPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const [passwordModalOpen, setPasswordModalOpen] = useState(false);
   const [ticketModalOpen, setTicketModalOpen] = useState(false);
   const [submittingTicket, setSubmittingTicket] = useState(false);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [ticketForm, setTicketForm] = useState({
     title: "",
     description: "",
     priority: "MEDIUM" as TicketPriority,
+    imageUrls: [] as string[],
   });
 
   const refreshTickets = useCallback(async () => {
@@ -125,6 +133,27 @@ export default function TenantPortalPage() {
     router.push("/login");
   }
 
+  async function handleTicketPhotoUpload(files: FileList | null) {
+    if (!files || files.length === 0) return;
+    setUploadingPhoto(true);
+    setError(null);
+    try {
+      const uploadedUrls: string[] = [];
+      for (const file of Array.from(files).slice(0, 3)) {
+        const res = await uploadImage(file);
+        uploadedUrls.push(res.url);
+      }
+      setTicketForm((prev) => ({
+        ...prev,
+        imageUrls: [...prev.imageUrls, ...uploadedUrls].slice(0, 3),
+      }));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Không tải được ảnh sự cố");
+    } finally {
+      setUploadingPhoto(false);
+    }
+  }
+
   async function handleSubmitTicket(e: React.FormEvent) {
     e.preventDefault();
     setSubmittingTicket(true);
@@ -137,10 +166,16 @@ export default function TenantPortalPage() {
           title: ticketForm.title.trim(),
           description: ticketForm.description.trim(),
           priority: ticketForm.priority,
+          imageUrls: ticketForm.imageUrls,
         }),
       });
       setTicketModalOpen(false);
-      setTicketForm({ title: "", description: "", priority: "MEDIUM" });
+      setTicketForm({
+        title: "",
+        description: "",
+        priority: "MEDIUM",
+        imageUrls: [],
+      });
       await refreshTickets();
     } catch (err) {
       setError(
@@ -171,14 +206,24 @@ export default function TenantPortalPage() {
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={handleLogout}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-white/15 px-3 py-1.5 text-xs font-medium text-white backdrop-blur hover:bg-white/25"
-          >
-            <LogOut className="h-3.5 w-3.5" />
-            Đăng xuất
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setPasswordModalOpen(true)}
+              className="inline-flex items-center gap-1 rounded-lg bg-white/15 px-2.5 py-1.5 text-xs font-medium text-white backdrop-blur hover:bg-white/25"
+            >
+              <KeyRound className="h-3.5 w-3.5" />
+              Đổi MK
+            </button>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-white/15 px-3 py-1.5 text-xs font-medium text-white backdrop-blur hover:bg-white/25"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              Đăng xuất
+            </button>
+          </div>
         </div>
       </header>
 
@@ -512,6 +557,36 @@ export default function TenantPortalPage() {
                 />
               </div>
 
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">
+                  Ảnh minh họa (tối đa 3 ảnh)
+                </label>
+                <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-sky-200 bg-sky-50 px-3 py-2 text-xs font-semibold text-sky-700 hover:bg-sky-100">
+                  <Camera className="h-3.5 w-3.5" />
+                  {uploadingPhoto ? "Đang tải ảnh..." : "Chọn ảnh đính kèm"}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    className="hidden"
+                    onChange={(e) => void handleTicketPhotoUpload(e.target.files)}
+                  />
+                </label>
+                {ticketForm.imageUrls.length > 0 && (
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {ticketForm.imageUrls.map((url) => (
+                      /* eslint-disable-next-line @next/next/no-img-element */
+                      <img
+                        key={url}
+                        src={resolveApiAssetUrl(url) ?? ""}
+                        alt="Ảnh sự cố"
+                        className="h-14 w-14 rounded-lg border border-slate-200 object-cover"
+                      />
+                    ))}
+                  </div>
+                )}
+              </div>
+
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
@@ -532,6 +607,11 @@ export default function TenantPortalPage() {
           </div>
         </div>
       )}
+
+      <ChangePasswordModal
+        open={passwordModalOpen}
+        onClose={() => setPasswordModalOpen(false)}
+      />
     </div>
   );
 }
