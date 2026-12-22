@@ -5,6 +5,7 @@ import { AppService } from './app.service.js';
 import { AuthModule } from './auth/auth.module.js';
 import { BillingModule } from './billing/billing.module.js';
 import { ContractsModule } from './contracts/contracts.module.js';
+import { ExpensesModule } from './expenses/expenses.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { PropertiesModule } from './properties/properties.module.js';
 import { RoomsModule } from './rooms/rooms.module.js';
@@ -22,6 +23,7 @@ import { TicketsModule } from './tickets/tickets.module.js';
     ContractsModule,
     BillingModule,
     TicketsModule,
+    ExpensesModule,
   ],
   controllers: [AppController],
   providers: [AppService],
