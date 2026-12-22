@@ -1,12 +1,18 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { TicketPriority } from '@prisma/client';
-import { IsEnum, IsNotEmpty, IsOptional, IsString } from 'class-validator';
+import {
+  IsArray,
+  IsEnum,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+} from 'class-validator';
 
 export class CreateTicketDto {
-  @ApiProperty()
+  @ApiPropertyOptional({ description: 'Bỏ trống nếu người thuê gửi từ phòng đang ở' })
+  @IsOptional()
   @IsString()
-  @IsNotEmpty()
-  roomId!: string;
+  roomId?: string;
 
   @ApiProperty({ example: 'Bóng đèn nhà vệ sinh bị chập' })
   @IsString()
@@ -22,4 +28,10 @@ export class CreateTicketDto {
   @IsOptional()
   @IsEnum(TicketPriority)
   priority?: TicketPriority;
+
+  @ApiPropertyOptional({ type: [String] })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  imageUrls?: string[];
 }
