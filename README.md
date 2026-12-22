@@ -24,10 +24,10 @@ Hệ thống được xây dựng theo kiến trúc tách rời Backend API và 
 - [x] **Quản lý Khu trọ & Dịch vụ mặc định:** CRUD nhiều khu trọ, cấu hình ngày chốt sổ, hạn thanh toán, thông tin tài khoản VietQR và 4 dịch vụ mặc định (Điện, Nước, Wifi, Rác).
 - [x] **Quản lý Phòng & Tài sản bàn giao:** Lọc phòng theo khu trọ/trạng thái (`AVAILABLE`, `OCCUPIED`, `RESERVED`, `MAINTENANCE`), chặn xóa phòng đang có khách, quản lý danh mục tài sản từng phòng.
 - [x] **Quản lý Khách thuê & Hợp đồng:** Lưu hồ sơ khách (CCCD, tạm trú, biển số xe), tùy chọn tự động cấp tài khoản đăng nhập Cổng Người Thuê; lập hợp đồng mới tự động chuyển trạng thái phòng sang `OCCUPIED`, thêm/gỡ người ở ghép theo giới hạn phòng, thanh lý hợp đồng trả phòng về `AVAILABLE`.
-- [x] **Dashboard & Cổng Người thuê:** Theo dõi tỷ lệ lấp đầy, công nợ chờ thu theo khu trọ; người thuê xem hợp đồng hiện tại, danh sách thành viên cùng phòng và hóa đơn VietQR.
+- [x] **Dashboard & Cổng Người thuê:** Theo dõi tỷ lệ lấp đầy, công nợ chờ thu theo khu trọ; người thuê xem hợp đồng hiện tại, thành viên cùng phòng, hóa đơn, lịch sử các kỳ trước và mã VietQR.
+- [x] **Chốt Điện Nước & Hóa Đơn VietQR:** Bảng nhập nhanh chỉ số điện/nước hàng tháng cho toàn bộ phòng (tự lấy số cũ từ kỳ trước, hỗ trợ cờ thay đồng hồ, cảnh báo tăng đột biến), sinh hóa đơn nháp hàng loạt, rà soát phát hành và ghi nhận thu tiền mặt/chuyển khoản (hỗ trợ trả một phần hoặc đủ).
 
 ### Đang triển khai tiếp
-- [ ] **Module 3:** Bảng chốt chỉ số điện/nước hàng tháng cho nhiều phòng, phát hành hóa đơn hàng loạt và ghi nhận thanh toán.
 - [ ] **Module 4:** Quy trình tiếp nhận & xử lý phiếu báo sự cố, sổ chi phí vận hành và báo cáo lãi ròng.
 - [ ] **Module 5:** Đổi mật khẩu người dùng, upload ảnh minh chứng đồng hồ/sự cố và bộ kiểm thử E2E.
 
@@ -51,7 +51,7 @@ QuanLyPhongtro/
 │       ├── rooms/                   # CRUD phòng & tài sản bàn giao
 │       ├── tenants/                 # Hồ sơ khách thuê & cấp tài khoản portal
 │       ├── contracts/               # Hợp đồng thuê, người ở ghép, thanh lý
-│       ├── billing/                 # Tổng hợp công nợ & hóa đơn người thuê
+│       ├── billing/                 # Chốt điện nước, sinh hóa đơn nháp, thu tiền & VietQR
 │       └── tickets/                 # Phiếu báo sự cố bảo trì
 └── frontend/                        # Next.js App Router (Sky Blue & White)
     └── src/
@@ -64,7 +64,9 @@ QuanLyPhongtro/
             │   ├── layout.tsx       # Khung giao diện quản trị & chọn khu trọ
             │   ├── page.tsx         # Dashboard tổng quan dữ liệu thật
             │   ├── rooms/page.tsx   # Quản lý khu trọ, phòng & tài sản
-            │   └── tenants/page.tsx # Quản lý khách thuê & hợp đồng
+            │   ├── tenants/page.tsx # Quản lý khách thuê & hợp đồng
+            │   ├── meters/page.tsx  # Bảng chốt chỉ số điện nước nhanh
+            │   └── invoices/page.tsx# Duyệt nháp, phát hành hóa đơn & thu tiền
             └── tenant/page.tsx      # Cổng người thuê (Mobile-first)
 ```
 
