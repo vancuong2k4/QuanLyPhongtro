@@ -29,5 +29,6 @@ Thumbs.db
 .idea/
 
 # Uploads & Temp
-uploads/
+/uploads/
+/backend/uploads/
 tmp/
