@@ -180,6 +180,7 @@ export class BillingService {
             oldIndex,
             newIndex,
             isMeterReset,
+            proofImageUrl: current?.proofImageUrl ?? null,
             recorded: Boolean(current),
             prevUsage,
           };

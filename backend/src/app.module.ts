@@ -11,6 +11,7 @@ import { PropertiesModule } from './properties/properties.module.js';
 import { RoomsModule } from './rooms/rooms.module.js';
 import { TenantsModule } from './tenants/tenants.module.js';
 import { TicketsModule } from './tickets/tickets.module.js';
+import { UploadsModule } from './uploads/uploads.module.js';
 
 @Module({
   imports: [
@@ -24,6 +25,7 @@ import { TicketsModule } from './tickets/tickets.module.js';
     BillingModule,
     TicketsModule,
     ExpensesModule,
+    UploadsModule,
   ],
   controllers: [AppController],
   providers: [AppService],
