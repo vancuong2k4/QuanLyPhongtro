@@ -1,61 +1,128 @@
-# Hệ Thống Quản Lý Phòng Trọ (Boarding House Management System)
+# SkyStay — Hệ Thống Quản Lý Phòng Trọ Đa Khu Trọ
 
-Hệ thống quản lý nhà trọ thực tế quy mô ~50 phòng trên nhiều khu trọ, tích hợp **Cổng Quản Lý (Admin)** và **Cổng Người Thuê (Tenant Portal)** với giao diện Sky Blue & White tối giản, hiện đại.
+Ứng dụng web phục vụ vận hành nhà trọ thực tế với quy mô nhiều cơ sở (50+ phòng), tách biệt **Cổng Quản lý** cho chủ trọ/nhân viên và **Cổng Người thuê** tối ưu cho điện thoại.
 
-## Kiến trúc & Công nghệ
+---
 
-- **Frontend (`frontend/`):** Next.js (App Router) + TypeScript + Tailwind CSS (Tone màu chủ đạo: Xanh bầu trời `#0284C7` & Trắng `#F8FAFC`)
-- **Backend (`backend/`):** NestJS + TypeScript + Prisma ORM + Swagger + JWT Auth
-- **Database:** PostgreSQL 16 (qua Docker Compose)
+## Tổng quan hệ thống
 
-## Cấu trúc dự án
+Hệ thống được xây dựng theo kiến trúc tách rời Backend API và Frontend Web App:
+
+| Thành phần | Công nghệ sử dụng | Vai trò |
+| :--- | :--- | :--- |
+| **Frontend** | Next.js (App Router), TypeScript, Tailwind CSS, Lucide Icons | Giao diện Cổng Quản lý (`/admin`) và Cổng Người thuê (`/tenant`) |
+| **Backend** | NestJS, TypeScript, Prisma ORM, Passport JWT, Swagger | REST API, phân quyền theo vai trò (`ADMIN`, `STAFF`, `TENANT`), xử lý nghiệp vụ |
+| **Database** | PostgreSQL 16 (Docker Compose) | Lưu trữ 14 bảng dữ liệu nghiệp vụ |
+| **Thanh toán** | VietQR (`img.vietqr.io`) | Sinh mã QR theo từng hóa đơn kèm số tiền và nội dung chuyển khoản |
+
+---
+
+## Chức năng theo tiến độ module
+
+### Đã hoàn thiện
+- [x] **Xác thực & Phân quyền (JWT + Role Guard):** Đăng nhập theo số điện thoại và mật khẩu, tự động điều hướng theo vai trò.
+- [x] **Quản lý Khu trọ & Dịch vụ mặc định:** CRUD nhiều khu trọ, cấu hình ngày chốt sổ, hạn thanh toán, thông tin tài khoản VietQR và 4 dịch vụ mặc định (Điện, Nước, Wifi, Rác).
+- [x] **Quản lý Phòng & Tài sản bàn giao:** Lọc phòng theo khu trọ/trạng thái (`AVAILABLE`, `OCCUPIED`, `RESERVED`, `MAINTENANCE`), chặn xóa phòng đang có khách, quản lý danh mục tài sản từng phòng.
+- [x] **Quản lý Khách thuê & Hợp đồng:** Lưu hồ sơ khách (CCCD, tạm trú, biển số xe), tùy chọn tự động cấp tài khoản đăng nhập Cổng Người Thuê; lập hợp đồng mới tự động chuyển trạng thái phòng sang `OCCUPIED`, thêm/gỡ người ở ghép theo giới hạn phòng, thanh lý hợp đồng trả phòng về `AVAILABLE`.
+- [x] **Dashboard & Cổng Người thuê:** Theo dõi tỷ lệ lấp đầy, công nợ chờ thu theo khu trọ; người thuê xem hợp đồng hiện tại, danh sách thành viên cùng phòng và hóa đơn VietQR.
+
+### Đang triển khai tiếp
+- [ ] **Module 3:** Bảng chốt chỉ số điện/nước hàng tháng cho nhiều phòng, phát hành hóa đơn hàng loạt và ghi nhận thanh toán.
+- [ ] **Module 4:** Quy trình tiếp nhận & xử lý phiếu báo sự cố, sổ chi phí vận hành và báo cáo lãi ròng.
+- [ ] **Module 5:** Đổi mật khẩu người dùng, upload ảnh minh chứng đồng hồ/sự cố và bộ kiểm thử E2E.
+
+---
+
+## Cấu trúc thư mục
 
 ```text
 QuanLyPhongtro/
-├── docker-compose.yml       # PostgreSQL container
-├── backend/                 # NestJS API + Prisma Schema
+├── docker-compose.yml               # PostgreSQL 16 container
+├── README.md
+├── backend/                         # NestJS API + Prisma
 │   ├── prisma/
-│   │   ├── schema.prisma    # 13 bảng nghiệp vụ cốt lõi
-│   │   └── seed.ts          # Dữ liệu mẫu khởi tạo
+│   │   ├── schema.prisma            # Thiết kế 14 bảng PostgreSQL
+│   │   └── seed.ts                  # Dữ liệu mẫu phục vụ phát triển local
 │   └── src/
-│       ├── auth/            # JWT Authentication & Role Guard
-│       ├── properties/      # Quản lý nhiều khu trọ
-│       ├── rooms/           # Quản lý phòng & tài sản
-│       ├── tenants/         # Hồ sơ khách thuê
-│       ├── contracts/       # Hợp đồng thuê phòng
-│       ├── billing/         # Chốt điện nước & hóa đơn VietQR
-│       ├── tickets/         # Phiếu báo sự cố
-│       └── prisma/          # Prisma service toàn cục
-└── frontend/                # Next.js App Router
-    └── src/app/
-        ├── (auth)/login/    # Trang đăng nhập chung
-        ├── admin/           # Cổng chủ trọ / quản lý
-        └── tenant/          # Cổng người thuê (Mobile-first)
+│       ├── auth/                    # Đăng nhập JWT, JwtStrategy, AuthGuard
+│       ├── common/                  # Decorators & RolesGuard
+│       ├── prisma/                  # PrismaService kết nối toàn cục
+│       ├── properties/              # CRUD khu trọ & cấu hình dịch vụ
+│       ├── rooms/                   # CRUD phòng & tài sản bàn giao
+│       ├── tenants/                 # Hồ sơ khách thuê & cấp tài khoản portal
+│       ├── contracts/               # Hợp đồng thuê, người ở ghép, thanh lý
+│       ├── billing/                 # Tổng hợp công nợ & hóa đơn người thuê
+│       └── tickets/                 # Phiếu báo sự cố bảo trì
+└── frontend/                        # Next.js App Router (Sky Blue & White)
+    └── src/
+        ├── lib/api.ts               # Fetch wrapper, xử lý 401 & định dạng tiền/ngày
+        ├── components/admin/        # AdminContext đồng bộ bộ lọc khu trọ
+        └── app/
+            ├── page.tsx             # Trang giới thiệu & chọn cổng truy cập
+            ├── login/page.tsx       # Trang đăng nhập
+            ├── admin/
+            │   ├── layout.tsx       # Khung giao diện quản trị & chọn khu trọ
+            │   ├── page.tsx         # Dashboard tổng quan dữ liệu thật
+            │   ├── rooms/page.tsx   # Quản lý khu trọ, phòng & tài sản
+            │   └── tenants/page.tsx # Quản lý khách thuê & hợp đồng
+            └── tenant/page.tsx      # Cổng người thuê (Mobile-first)
 ```
 
-## Hướng dẫn chạy local
+---
 
-### 1. Khởi chạy PostgreSQL
+## Hướng dẫn khởi động dự án (Local)
+
+### Yêu cầu môi trường
+- Node.js `>= 20` (khuyến nghị LTS)
+- Docker & Docker Compose (để chạy PostgreSQL)
+
+### Bước 1: Khởi chạy PostgreSQL
+Tại thư mục gốc của dự án:
 ```bash
 docker compose up -d
 ```
 
-### 2. Chạy Backend (NestJS)
+### Bước 2: Cài đặt & chạy Backend (`http://localhost:4000`)
 ```bash
 cd backend
 cp .env.example .env
 npm install
 npx prisma generate
 npx prisma migrate dev --name init
+npm run prisma:seed
 npm run start:dev
 ```
-Swagger API Docs: `http://localhost:4000/api/docs`
+- Tài liệu API tương tác (Swagger): `http://localhost:4000/api/docs`
+- Healthcheck endpoint: `GET http://localhost:4000/api/v1/health`
 
-### 3. Chạy Frontend (Next.js)
+### Bước 3: Cài đặt & chạy Frontend (`http://localhost:3000`)
+Mở terminal mới:
 ```bash
 cd frontend
 cp .env.example .env.local
 npm install
 npm run dev
 ```
-Web App: `http://localhost:3000`
+
+*(Tài khoản thử nghiệm trong môi trường dev được khởi tạo bởi script `backend/prisma/seed.ts`; hãy đổi toàn bộ mật khẩu mặc định và `JWT_SECRET` trước khi đưa lên môi trường thật.)*
+
+---
+
+## Kiểm thử & Chất lượng mã nguồn
+
+```bash
+# Kiểm tra Backend (schema, build, unit test)
+cd backend
+npx prisma validate
+npm run build
+npm test
+
+# Kiểm tra Frontend (lint, production build)
+cd frontend
+npm run lint
+npm run build
+```
+
+## Lưu ý bảo mật
+- Không commit file `.env`, `.env.local` hoặc khóa bí mật lên repository (đã cấu hình chặn trong `.gitignore`).
+- Khi triển khai production, bắt buộc thay đổi chuỗi `JWT_SECRET`, thông tin kết nối `DATABASE_URL` và bật HTTPS để bảo vệ dữ liệu cá nhân của khách thuê.
