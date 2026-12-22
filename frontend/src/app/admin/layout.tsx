@@ -1,11 +1,13 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   Building2,
   FileText,
   Gauge,
+  KeyRound,
   LayoutDashboard,
   LogOut,
   Receipt,
@@ -14,6 +16,7 @@ import {
   Wrench,
 } from "lucide-react";
 import { AdminProvider, useAdmin } from "@/components/admin/AdminContext";
+import { ChangePasswordModal } from "@/components/ChangePasswordModal";
 
 const navItems = [
   { href: "/admin", label: "Tổng quan", icon: LayoutDashboard, ready: true },
@@ -27,6 +30,7 @@ const navItems = [
 
 function AdminShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const [passwordModalOpen, setPasswordModalOpen] = useState(false);
   const {
     user,
     authReady,
@@ -222,6 +226,15 @@ function AdminShell({ children }: { children: React.ReactNode }) {
             </span>
             <button
               type="button"
+              onClick={() => setPasswordModalOpen(true)}
+              className="inline-flex items-center gap-1 rounded-lg border border-sky-200 bg-sky-50/70 px-2.5 py-1.5 text-xs font-medium text-sky-700 transition hover:bg-sky-100"
+              title="Đổi mật khẩu"
+            >
+              <KeyRound className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Đổi MK</span>
+            </button>
+            <button
+              type="button"
               onClick={logout}
               className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-50"
             >
@@ -232,6 +245,10 @@ function AdminShell({ children }: { children: React.ReactNode }) {
         </header>
 
         <main className="flex-1 p-4 sm:p-6">{children}</main>
+        <ChangePasswordModal
+          open={passwordModalOpen}
+          onClose={() => setPasswordModalOpen(false)}
+        />
       </div>
     </div>
   );
