@@ -295,6 +295,47 @@ export default function TenantPortalPage() {
                 </p>
               )}
             </section>
+
+            {invoices.length > 1 && (
+              <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                <h2 className="text-sm font-semibold text-slate-900">
+                  Lịch sử hóa đơn các kỳ trước
+                </h2>
+                <div className="mt-3 divide-y divide-slate-100">
+                  {invoices.slice(1).map((inv) => (
+                    <div
+                      key={inv.id}
+                      className="flex items-center justify-between py-2.5 text-xs"
+                    >
+                      <div>
+                        <p className="font-semibold text-slate-800">
+                          Kỳ {inv.billingMonth} · {inv.invoiceCode}
+                        </p>
+                        <p className="text-slate-500">
+                          Hạn: {formatDateVi(inv.dueDate)}
+                        </p>
+                      </div>
+                      <div className="text-right">
+                        <p className="font-bold text-slate-900">
+                          {formatVnd(inv.totalAmount)}
+                        </p>
+                        <span
+                          className={`text-[11px] font-semibold ${
+                            inv.status === "PAID"
+                              ? "text-emerald-700"
+                              : "text-amber-700"
+                          }`}
+                        >
+                          {inv.status === "PAID"
+                            ? "Đã thanh toán"
+                            : `Còn ${formatVnd(inv.remainingAmount)}`}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
           </>
         )}
       </main>
