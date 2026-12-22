@@ -7,32 +7,55 @@ import {
   FileText,
   Gauge,
   LayoutDashboard,
+  LogOut,
   Receipt,
   Users,
   Wrench,
 } from "lucide-react";
+import { AdminProvider, useAdmin } from "@/components/admin/AdminContext";
 
 const navItems = [
-  { href: "/admin", label: "Tổng quan", icon: LayoutDashboard },
-  { href: "/admin#rooms", label: "Khu trọ & Phòng", icon: Building2 },
-  { href: "/admin#tenants", label: "Khách thuê & HĐ", icon: Users },
-  { href: "/admin#meters", label: "Chốt điện nước", icon: Gauge },
-  { href: "/admin#invoices", label: "Hóa đơn & Thu chi", icon: Receipt },
-  { href: "/admin#tickets", label: "Sự cố bảo trì", icon: Wrench },
+  { href: "/admin", label: "Tổng quan", icon: LayoutDashboard, ready: true },
+  { href: "/admin/rooms", label: "Khu trọ & Phòng", icon: Building2, ready: true },
+  { href: "/admin/tenants", label: "Khách thuê & HĐ", icon: Users, ready: false },
+  { href: "/admin/meters", label: "Chốt điện nước", icon: Gauge, ready: false },
+  { href: "/admin/invoices", label: "Hóa đơn & Thu chi", icon: Receipt, ready: false },
+  { href: "/admin/tickets", label: "Sự cố bảo trì", icon: Wrench, ready: false },
 ];
 
-export default function AdminLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+function AdminShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const {
+    user,
+    authReady,
+    properties,
+    selectedPropertyId,
+    setSelectedPropertyId,
+    loadingProperties,
+    logout,
+  } = useAdmin();
+
+  const totalRoomsCount = properties.reduce(
+    (sum, item) => sum + (item._count?.rooms ?? 0),
+    0,
+  );
+
+  if (!authReady) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#F8FAFC]">
+        <div className="flex items-center gap-3 rounded-2xl border border-sky-100 bg-white px-5 py-3.5 text-sm font-medium text-sky-700 shadow-sm">
+          <div className="h-4 w-4 animate-spin rounded-full border-2 border-sky-600 border-t-transparent" />
+          Đang kiểm tra phiên đăng nhập...
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="flex min-h-screen bg-[#F8FAFC]">
       <aside className="hidden w-64 shrink-0 border-r border-slate-200 bg-white md:flex md:flex-col">
         <div className="flex h-16 items-center gap-2.5 border-b border-slate-100 px-5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-sky-600 text-white">
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-sky-600 text-white shadow-sm">
             <Building2 className="h-5 w-5" />
           </div>
           <div>
@@ -44,7 +67,29 @@ export default function AdminLayout({
         <nav className="flex-1 space-y-1 p-3">
           {navItems.map((item) => {
             const Icon = item.icon;
-            const active = pathname === item.href;
+            const active =
+              item.href === "/admin"
+                ? pathname === "/admin"
+                : pathname.startsWith(item.href);
+
+            if (!item.ready) {
+              return (
+                <div
+                  key={item.href}
+                  title="Sắp triển khai ở module tiếp theo"
+                  className="flex items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-medium text-slate-400"
+                >
+                  <span className="flex items-center gap-3">
+                    <Icon className="h-4 w-4" />
+                    {item.label}
+                  </span>
+                  <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-500">
+                    Sắp có
+                  </span>
+                </div>
+              );
+            }
+
             return (
               <Link
                 key={item.href}
@@ -73,29 +118,81 @@ export default function AdminLayout({
         </div>
       </aside>
 
-      <div className="flex flex-1 flex-col">
-        <header className="flex h-16 items-center justify-between border-b border-slate-200 bg-white px-4 sm:px-6">
+      <div className="flex flex-1 flex-col min-w-0">
+        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-3 sm:h-16 sm:px-6 sm:py-0">
           <div className="flex items-center gap-3">
-            <span className="text-sm font-semibold text-slate-800">
-              Cơ sở đang chọn:
+            <span className="hidden text-sm font-semibold text-slate-700 sm:inline">
+              Cơ sở:
             </span>
-            <select className="rounded-lg border border-sky-200 bg-sky-50/70 px-3 py-1.5 text-sm font-medium text-sky-800 outline-none focus:border-sky-500">
-              <option value="all">Tất cả khu trọ (50 phòng)</option>
-              <option value="khu-a">Khu trọ Bầu Trời - Bình Thạnh</option>
-              <option value="khu-b">Khu trọ Nắng Mai - Thủ Đức</option>
+            <select
+              value={selectedPropertyId}
+              onChange={(e) => setSelectedPropertyId(e.target.value)}
+              disabled={loadingProperties}
+              className="rounded-lg border border-sky-200 bg-sky-50/70 px-3 py-1.5 text-sm font-medium text-sky-800 outline-none focus:border-sky-500"
+            >
+              <option value="all">
+                Tất cả khu trọ ({totalRoomsCount} phòng)
+              </option>
+              {properties.map((prop) => (
+                <option key={prop.id} value={prop.id}>
+                  {prop.name} ({prop._count?.rooms ?? 0} phòng)
+                </option>
+              ))}
             </select>
           </div>
 
-          <Link
-            href="/login"
-            className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50"
-          >
-            Tài khoản
-          </Link>
+          <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2 md:hidden">
+              <Link
+                href="/admin"
+                className={`rounded-lg px-2.5 py-1 text-xs font-medium ${
+                  pathname === "/admin"
+                    ? "bg-sky-100 text-sky-700"
+                    : "text-slate-600"
+                }`}
+              >
+                Tổng quan
+              </Link>
+              <Link
+                href="/admin/rooms"
+                className={`rounded-lg px-2.5 py-1 text-xs font-medium ${
+                  pathname.startsWith("/admin/rooms")
+                    ? "bg-sky-100 text-sky-700"
+                    : "text-slate-600"
+                }`}
+              >
+                Phòng
+              </Link>
+            </div>
+
+            <span className="hidden text-xs font-medium text-slate-600 sm:inline">
+              {user?.fullName}
+            </span>
+            <button
+              type="button"
+              onClick={logout}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-50"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              Đăng xuất
+            </button>
+          </div>
         </header>
 
         <main className="flex-1 p-4 sm:p-6">{children}</main>
       </div>
     </div>
+  );
+}
+
+export default function AdminLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  return (
+    <AdminProvider>
+      <AdminShell>{children}</AdminShell>
+    </AdminProvider>
   );
 }
