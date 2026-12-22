@@ -18,8 +18,8 @@ const navItems = [
   { href: "/admin", label: "Tổng quan", icon: LayoutDashboard, ready: true },
   { href: "/admin/rooms", label: "Khu trọ & Phòng", icon: Building2, ready: true },
   { href: "/admin/tenants", label: "Khách thuê & HĐ", icon: Users, ready: true },
-  { href: "/admin/meters", label: "Chốt điện nước", icon: Gauge, ready: false },
-  { href: "/admin/invoices", label: "Hóa đơn & Thu chi", icon: Receipt, ready: false },
+  { href: "/admin/meters", label: "Chốt điện nước", icon: Gauge, ready: true },
+  { href: "/admin/invoices", label: "Hóa đơn & Thu chi", icon: Receipt, ready: true },
   { href: "/admin/tickets", label: "Sự cố bảo trì", icon: Wrench, ready: false },
 ];
 
@@ -172,6 +172,26 @@ function AdminShell({ children }: { children: React.ReactNode }) {
                 }`}
               >
                 Khách & HĐ
+              </Link>
+              <Link
+                href="/admin/meters"
+                className={`rounded-lg px-2.5 py-1 text-xs font-medium ${
+                  pathname.startsWith("/admin/meters")
+                    ? "bg-sky-100 text-sky-700"
+                    : "text-slate-600"
+                }`}
+              >
+                Điện nước
+              </Link>
+              <Link
+                href="/admin/invoices"
+                className={`rounded-lg px-2.5 py-1 text-xs font-medium ${
+                  pathname.startsWith("/admin/invoices")
+                    ? "bg-sky-100 text-sky-700"
+                    : "text-slate-600"
+                }`}
+              >
+                Hóa đơn
               </Link>
             </div>
 

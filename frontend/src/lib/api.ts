@@ -6,6 +6,7 @@ export type RoomStatus = "AVAILABLE" | "OCCUPIED" | "RESERVED" | "MAINTENANCE";
 export type ServiceCalcType = "METER" | "FIXED_ROOM" | "PER_PERSON";
 export type ContractStatus = "ACTIVE" | "EXPIRED" | "TERMINATED";
 export type InvoiceStatus = "DRAFT" | "UNPAID" | "PARTIAL" | "PAID" | "OVERDUE";
+export type PaymentMethod = "CASH" | "BANK_TRANSFER";
 
 export interface AuthUserInfo {
   id: string;
@@ -173,6 +174,58 @@ export interface TenantInvoiceItem {
       code: string;
       property: { name: string; code: string };
     };
+  };
+}
+
+export interface MeterCellItem {
+  serviceId: string;
+  serviceCode: string;
+  serviceName: string;
+  unit: string;
+  unitPrice: number;
+  oldIndex: number;
+  newIndex: number;
+  isMeterReset: boolean;
+  recorded: boolean;
+  prevUsage: number | null;
+}
+
+export interface MeterGridRow {
+  roomId: string;
+  roomCode: string;
+  floor: number;
+  status: RoomStatus;
+  tenantName: string | null;
+  cells: MeterCellItem[];
+}
+
+export interface MeterGridResponse {
+  propertyId: string;
+  propertyName: string;
+  billingMonth: string;
+  prevMonth: string;
+  services: ServiceConfigItem[];
+  rows: MeterGridRow[];
+}
+
+export interface AdminInvoiceItem extends TenantInvoiceItem {
+  payments: Array<{
+    id: string;
+    amount: number;
+    method: PaymentMethod;
+    paidAt: string;
+    note?: string | null;
+  }>;
+  contract: {
+    contractCode: string;
+    room: {
+      code: string;
+      property: { id: string; name: string; code: string };
+    };
+    tenants: Array<{
+      isRepresentative: boolean;
+      tenant: { id: string; fullName: string; phone: string };
+    }>;
   };
 }
 
