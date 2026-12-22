@@ -49,7 +49,7 @@ async function main() {
       dueDays: 5,
       bankBin: '970436',
       bankAccountNo: '0123456789',
-      bankAccountName: 'TRAN VAN CUONG',
+      bankAccountName: 'CHU NHA TRO DEMO',
     },
   });
 
